@@ -9,22 +9,22 @@
   // 例如，如果你想添加一个 Entry 页，你需要添加 `"/Entry/": "Entry"`
   // 然后在 `content/` 路径中新建 `Entry/`路径，在其中添加 `index.typ` 作为 Entry 页的内容
   header-links: (
-    "/": "Home",
-    "/Docs/": "Docs",
+    "/": "主页",
+    "/sci/": "科研",
     "/Blog/": "Blog",
     "/CV/": "CV",
   ),
   
   /// 网站的站点标题。会显示在浏览器标签页以及 SEO/社交分享卡片中。
-  website-title: "Tufted Blog Template",
+  website-title: "JunyuLong Hooper",
   /// 浏览器标签页图标地址，必须以 .ico 结尾。必须使用以 / 开头的网站路径。
   favicon: "/assets/favicon.ico",
   /// 网站作者。用于生成 <meta name="author"> 标签。（可选）
-  author: "@Yousa-Mirage",
+  author: "HooperDragon",
   /// 网站描述。用于 SEO 搜索引擎摘要和社交媒体分享预览。（可选）
-  description: "Tufted Blog Template, Powered by Typst",
+  description: "Personal website of JunyuLong Hooper.龙俊羽的个人网站喵。",
   /// 站点的根 URL (例如 "https://example.com")。用于生成 Canonical URL 元数据。（可选）
-  website-url: "https://tufted-blog.pages.dev/",
+  website-url: "https://hooperdragon.github.io",
   /// 网站的默认语言，例如 "zh" 或 "en"，默认为 "zh"。
   lang: "zh",
   /// 订阅源配置 (字符串数组)，指定包含在 RSS 订阅源中的内容目录列表。（可选）
@@ -33,14 +33,11 @@
   
   /// 自定义页眉元素列表 (content 数组)。显示在页面顶部。
   header-elements: (
-    [你好 Ciallo～(∠・ω< )⌒☆],
-    [欢迎使用本模板！],
+    [欢迎光临，右转不送],
   ),
   /// 自定义页脚元素列表 (content 数组)，显示在页面底部。
   footer-elements: (
-    "© 2026 Yousa-Mirage",
+    "© 2026 Hooper-Dragon",
     [Powered by #link("https://github.com/Yousa-Mirage/Tufted-Blog-Template")[Tufted-Blog-Template]],
   ),
 )
-
-// 更多参数可参考网站配置文档。
