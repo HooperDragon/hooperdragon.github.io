@@ -12,6 +12,7 @@
     "/": "主页",
     "/sci/": "科研",
     "/Blog/": "Blog",
+    "/Playbox/": "Playbox",
     "/CV/": "CV",
   ),
   

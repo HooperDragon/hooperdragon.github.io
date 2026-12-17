@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>人偶圣诞树</title>
+<meta name="claude:search" content="一个 3D 网页：把用户拖入的 MMD（PMX）、GLB 或 VRM 人物模型复制上百份，树身、点缀、树顶、树干可各用不同模型，层层手拉手堆成一棵可旋转、多角度观看的圣诞树，分树身、红色点缀、树顶和树干四种染色，底部有暖光，旁边用迷你人偶点阵逐字拼出祝福语。右侧面板可以调整人数、配色、文字、背景（暗夜、绿幕、纯黑）和镜头，并能录制带推镜开场的视频或截图。类似 MMD 圣诞贺卡动画或 three.js 实例化渲染演示。">
+<style>
+:root{color-scheme:dark;--bg:#111819;--panel:rgba(12,18,20,.86);--ink:#f1ede4;--dim:#a6b0ad;--mint:#a8e0b0;--pink:#ff8fa3;--line:rgba(255,255,255,.12)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;object-fit:contain;background:#000;touch-action:none}
+header{position:fixed;left:18px;top:14px;pointer-events:none;max-width:min(420px,60vw);transition:opacity .4s}
+header h1{margin:0;font-size:clamp(24px,3.6vw,38px);line-height:1.05;font-weight:800;text-shadow:0 2px 18px rgba(0,0,0,.6)}
+header p{margin:6px 0 0;color:var(--dim);font-size:14px;text-shadow:0 1px 8px rgba(0,0,0,.8)}
+#stat{margin-top:8px;font-size:13px;color:var(--mint)}
+body.clean header{opacity:0}
+</style>
+<canvas id="c"></canvas>
+<header>
+  <h1>人偶圣诞树</h1>
+  <p>把整个 MMD 模型文件夹（.pmx 和 tex、Toon、Sph 等贴图文件夹）拖进窗口，或者拖入 .glb。拖动旋转，滚轮缩放，右键平移。</p>
+  <div id="stat">正在加载 3D 引擎…</div>
+</header>
+
+<style>
+#panel{position:fixed;right:12px;top:12px;width:310px;max-height:calc(100% - 24px);overflow:auto;background:var(--panel);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:14px}
+#panel summary{cursor:pointer;padding:12px 16px;font-weight:700;list-style:none;display:flex;justify-content:space-between}
+#panel summary::after{content:"收起";color:var(--dim);font-weight:400;font-size:13px}
+#panel:not([open]) summary::after{content:"展开"}
+#panel .body{padding:0 16px 16px}
+#panel h2{font-size:13px;color:var(--mint);margin:16px 0 6px;font-weight:600}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0;font-size:14px}
+.row output{color:var(--dim);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--mint);height:28px}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--mint)}
+input[type=color]{width:44px;height:32px;border:1px solid var(--line);border-radius:6px;background:none;padding:2px}
+select,button,.file,textarea{font:inherit;font-size:16px;color:var(--ink);background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:9px;padding:8px 10px;min-height:40px}
+textarea{width:100%;font-size:15px;line-height:1.35;resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace}
+button,.file{cursor:pointer}
+button:hover,.file:hover{background:rgba(255,255,255,.14)}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.file{display:block;text-align:center;font-weight:700;font-size:14px}
+.slot{border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0;transition:background .2s}
+.slot.over{background:rgba(168,224,176,.15);border-color:var(--mint)}
+.srow{display:flex;align-items:center;gap:8px;font-size:14px}
+.srow b{flex:none}
+.sname{flex:1;color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk{display:flex;align-items:center;gap:3px;font-size:12px;color:var(--dim);flex:none}
+.tk input{width:16px;height:16px}
+.sbtn{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin-top:6px}
+.sbtn .file,.sbtn button{font-size:13px;min-height:34px;padding:5px 8px;font-weight:600}
+.slot[data-role="0"] .sbtn .file:first-child{background:var(--mint);color:#0f1d12;border:0}
+.file input{display:none}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.grid button{font-size:14px;padding:6px 2px}
+.step{display:flex;align-items:center;gap:6px}
+.step button{width:40px;padding:0;font-size:20px;line-height:1}
+.step output{min-width:2ch;text-align:center;color:var(--ink)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}
+.pair button{font-size:14px}
+#tpause.on{background:var(--mint);color:#0f1d12;border-color:transparent}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;text-align:center;font-size:12px;color:var(--dim)}
+.cols label{display:grid;justify-items:center;gap:2px}
+#rec{width:100%;background:#c8323f;border:0;font-weight:700;margin-top:8px}
+#rec.on{animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.6}}
+.note{font-size:13px;color:var(--dim);margin:6px 0 0}
+#status{font-size:13px;color:var(--dim);margin-top:8px;min-height:1.5em;overflow-wrap:anywhere}
+@media(max-width:700px){#panel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:55%}header{max-width:90vw}}
+</style>
+<details id="panel" open>
+  <summary>控制面板</summary>
+  <div class="body">
+    <h2 style="margin-top:4px">模型与配色</h2>
+    <p class="note" style="margin-top:0">四个部位可以各用一个模型（PMX 连同贴图文件夹，或 GLB / VRM）；没单独载入的部位沿用树身的模型。也可以把文件夹直接拖到对应的格子上。</p>
+    <div class="slot" data-role="0">
+      <div class="srow"><b>树身</b><span class="sname" id="s0">示例小人</span><input id="c0" type="color" value="#8fe0a0" aria-label="树身颜色"><label class="tk"><input id="k0" type="checkbox" checked>染色</label></div>
+      <div class="sbtn"><label class="file">文件夹<input type="file" webkitdirectory multiple data-role="0"></label><label class="file">文件<input type="file" multiple data-role="0" accept=".pmx,.glb,.vrm,.png,.jpg,.jpeg,.bmp"></label><button data-clear="0">清除</button></div>
+    </div>
+    <div class="slot" data-role="1">
+      <div class="srow"><b>点缀</b><span class="sname" id="s1">沿用树身</span><input id="c1" type="color" value="#ff6470" aria-label="点缀颜色"><label class="tk"><input id="k1" type="checkbox" checked>染色</label></div>
+      <div class="sbtn"><label class="file">文件夹<input type="file" webkitdirectory multiple data-role="1"></label><label class="file">文件<input type="file" multiple data-role="1" accept=".pmx,.glb,.vrm,.png,.jpg,.jpeg,.bmp"></label><button data-clear="1">清除</button></div>
+    </div>
+    <div class="slot" data-role="2">
+      <div class="srow"><b>树顶</b><span class="sname" id="s2">沿用树身</span><input id="c2" type="color" value="#fff0d2" aria-label="树顶颜色"><label class="tk"><input id="k2" type="checkbox" checked>染色</label></div>
+      <div class="sbtn"><label class="file">文件夹<input type="file" webkitdirectory multiple data-role="2"></label><label class="file">文件<input type="file" multiple data-role="2" accept=".pmx,.glb,.vrm,.png,.jpg,.jpeg,.bmp"></label><button data-clear="2">清除</button></div>
+    </div>
+    <div class="slot" data-role="3">
+      <div class="srow"><b>树干</b><span class="sname" id="s3">沿用树身</span><input id="c3" type="color" value="#7a5a44" aria-label="树干颜色"><label class="tk"><input id="k3" type="checkbox" checked>染色</label></div>
+      <div class="sbtn"><label class="file">文件夹<input type="file" webkitdirectory multiple data-role="3"></label><label class="file">文件<input type="file" multiple data-role="3" accept=".pmx,.glb,.vrm,.png,.jpg,.jpeg,.bmp"></label><button data-clear="3">清除</button></div>
+    </div>
+    <div class="row"><span>染色强度</span><output id="tintOut">85%</output></div>
+    <input id="tint" type="range" min="0" max="1" step="0.05" value="0.85">
+    <div id="status">PMX 要连同贴图文件夹一起选，否则只有纯色。</div>
+
+    <h2>树形</h2>
+    <div class="row"><span>树身人数（约）</span><output id="nOut">110</output></div>
+    <input id="n" type="range" min="30" max="600" step="10" value="110">
+    <div class="row"><span>手拉手间距</span><output id="gapOut">0.80</output></div>
+    <input id="gap" type="range" min="0.5" max="1.2" step="0.05" value="0.8">
+    <div class="row"><span>红色点缀比例</span><output id="ornOut">15%</output></div>
+    <input id="orn" type="range" min="0" max="0.5" step="0.01" value="0.15">
+    <div class="row"><span>树干（底部一圈）</span><input id="trunk" type="checkbox" checked></div>
+    <div class="row"><span>树干层数</span><span class="step"><button id="tlDec" aria-label="减少一层">−</button><output id="tlOut">1</output><button id="tlInc" aria-label="增加一层">+</button></span></div>
+    <div class="row"><span>树顶人物</span><input id="topper" type="checkbox" checked></div>
+    <div class="row"><span>填满内部（更费性能）</span><input id="fill" type="checkbox"></div>
+    <div class="row"><span>朝向</span><select id="face"><option value="out">全部朝外</option><option value="rand">随机</option><option value="cam">统一朝前</option></select></div>
+    <div class="row"><span>模型正面修正</span><select id="fix"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></div>
+    <div class="row"><span>轻轻摇摆</span><input id="sway" type="checkbox" checked></div>
+
+
+    <h2>点阵文字</h2>
+    <div class="row"><span>显示文字</span><input id="textOn" type="checkbox" checked></div>
+    <div class="pair"><button id="tpause">⏸ 暂停文字</button><button id="treplay">↺ 文字重播</button></div>
+    <textarea id="text" rows="7" aria-label="文字内容">WE WISH
+YOU A
+MERRY
+CHRISTMAS
+
+AND A
+HAPPY
+NEW
+YEAR</textarea>
+    <p class="note">空一行分成下一页，逐字出现后轮换。支持中文。</p>
+    <div class="cols">
+      <label><input id="t0" type="color" value="#ff8fa3">每页首词</label>
+      <label><input id="t1" type="color" value="#f4ecd8">其余文字</label>
+    </div>
+
+    <h2>氛围</h2>
+    <div class="row"><span>背景</span><select id="bg"><option value="night">暗夜</option><option value="green">绿幕（抠像用）</option><option value="black">纯黑</option></select></div>
+    <div class="row"><span>光晕和底部暖光</span><input id="halo" type="checkbox" checked></div>
+    <div class="row"><span>辉光</span><input id="glow" type="checkbox" checked></div>
+    <div class="row"><span>飘雪</span><input id="snow" type="checkbox"></div>
+    <div class="row"><span>树顶星星</span><input id="star" type="checkbox"></div>
+
+    <h2>镜头</h2>
+    <button id="play" style="width:100%">▶ 从头播放（推镜开场）</button>
+    <div class="grid" style="margin-top:6px">
+      <button data-view="front">正面</button><button data-view="top">俯视</button><button data-view="low">仰视</button><button data-view="close">特写</button>
+    </div>
+    <div class="row"><span>自动旋转</span><input id="auto" type="checkbox" checked></div>
+    <div class="row"><span>转速</span><output id="spOut">一圈 40 秒</output></div>
+    <input id="speed" type="range" min="0.5" max="6" step="0.25" value="1.5">
+
+    <h2>导出</h2>
+    <div class="row"><span>画幅</span><select id="fmt"><option value="1920x1080">1920×1080 横屏</option><option value="1080x1920">1080×1920 竖屏</option><option value="cur">当前窗口</option></select></div>
+    <div class="row"><span>时长</span><output id="durOut">16 秒</output></div>
+    <input id="dur" type="range" min="6" max="60" step="1" value="16">
+    <button id="rec">从头录制视频</button>
+    <button id="shot" style="width:100%;margin-top:6px">截图</button>
+    <p class="note">录制只拍 3D 画面，不含面板。</p>
+  </div>
+</details>
+
+<style>
+#drop{position:fixed;inset:0;display:none;pointer-events:none;place-items:center;background:rgba(12,18,20,.78);border:3px dashed var(--mint);font-size:24px;font-weight:700;z-index:5;text-align:center;padding:20px}
+#drop.on{display:grid}
+#out{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.7);z-index:6;padding:16px}
+#out.on{display:grid}
+#out .box{background:#152022;border:1px solid var(--line);border-radius:14px;padding:16px;max-width:min(760px,100%);width:100%}
+#out video,#out img{width:100%;max-height:60vh;object-fit:contain;background:#000;border-radius:8px;display:block}
+#out .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+#dl{flex:1;background:var(--mint);color:#0f1d12;font-weight:700;border:0}
+</style>
+<div id="drop">松开即可载入为「树身」<br><small style="font-weight:400">想给其他部位换模型，请拖到面板里对应的格子上</small></div>
+<div id="out"><div class="box">
+  <div id="media"></div>
+  <div class="acts"><button id="dl">下载</button><button id="close">关闭</button></div>
+  <p class="note" id="dlNote">也可以在画面上右键“另存为”。</p>
+</div></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+
+const $=id=>document.getElementById(id);
+const V3=THREE.Vector3, clamp=THREE.MathUtils.clamp;
+const canvas=$('c');
+if(innerWidth<700) $('panel').open=false;
+
+/* ================= 渲染基础 ================= */
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+const PR=Math.min(devicePixelRatio,2);
+renderer.setPixelRatio(PR);
+renderer.toneMapping=THREE.NeutralToneMapping;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(32,1,0.05,800);
+scene.add(camera);
+const controls=new OrbitControls(camera,canvas);
+controls.enableDamping=true;
+controls.maxPolarAngle=Math.PI*0.97;
+
+scene.add(new THREE.HemisphereLight(0xf2f5ff,0x46504a,2.4));
+const key=new THREE.DirectionalLight(0xfff4e6,1.6);
+key.position.set(2,3,3); camera.add(key);
+const keyTarget=new THREE.Object3D(); scene.add(keyTarget); key.target=keyTarget;
+const warm=new THREE.PointLight(0xffd08a,0,0,1.4); scene.add(warm);
+
+const composer=new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene,camera));
+const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),0.55,0.6,0.92);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+function canvasTex(w,h,draw,srgb=true){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);if(srgb)t.colorSpace=THREE.SRGBColorSpace;return t;}
+const radial=(stops)=>canvasTex(256,256,(g,w,h)=>{const gr=g.createRadialGradient(128,128,0,128,128,128);stops.forEach(([p,c])=>gr.addColorStop(p,c));g.fillStyle=gr;g.fillRect(0,0,w,h);});
+const BG={
+  night:canvasTex(512,512,(g,w,h)=>{const gr=g.createRadialGradient(w*.42,h*.5,0,w*.5,h*.5,w*.75);gr.addColorStop(0,'#2b3533');gr.addColorStop(.5,'#192123');gr.addColorStop(1,'#0b1012');g.fillStyle=gr;g.fillRect(0,0,w,h);}),
+  green:new THREE.Color(0x00b140), black:new THREE.Color(0x000000)
+};
+const haloMat=new THREE.SpriteMaterial({map:radial([[0,'rgba(220,235,190,.55)'],[.45,'rgba(150,175,140,.18)'],[1,'rgba(0,0,0,0)']]),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true});
+const halo=new THREE.Sprite(haloMat); scene.add(halo);
+const baseGlow=new THREE.Sprite(new THREE.SpriteMaterial({map:radial([[0,'rgba(255,225,150,.5)'],[.35,'rgba(255,200,110,.16)'],[1,'rgba(0,0,0,0)']]),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));
+scene.add(baseGlow);
+function applyBg(){scene.background=BG[$('bg').value];}
+function applyHalo(){const on=$('halo').checked; halo.visible=on&&$('bg').value==='night'; baseGlow.visible=on; warm.intensity=on?H*.8:0;}
+
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* ================= 模型部件 ================= */
+const ROLES=['树身','点缀','树顶','树干'];
+const slots=ROLES.map(()=>({parts:null,info:null,name:''}));
+const slotFor=r=>slots[r].parts?slots[r]:slots[0];
+function disposeParts(ps){(ps||[]).forEach(p=>{p.g.dispose();[].concat(p.m).forEach(m=>{m.map&&m.map.dispose();m.dispose();});});}
+
+function placeholderParts(){
+  const prof=[[0,0],[.2,0],[.21,.04],[.15,.32],[.09,.46],[.085,.62],[.05,.68],[0,.7]].map(([x,y])=>new THREE.Vector2(x,y));
+  const body=new THREE.LatheGeometry(prof,24);
+  const arms=new THREE.CapsuleGeometry(.03,.62,4,8); arms.rotateZ(Math.PI/2); arms.translate(0,.62,0);
+  const head=new THREE.SphereGeometry(.11,20,16); head.translate(0,.8,0);
+  const hair=new THREE.SphereGeometry(.122,20,12,0,Math.PI*2,0,Math.PI*.6); hair.translate(0,.812,-.008);
+  const skin=new THREE.MeshLambertMaterial({color:0xffe6d6});
+  return [
+    {g:body,m:new THREE.MeshLambertMaterial({color:0xffffff})},
+    {g:arms,m:skin},{g:head,m:skin},
+    {g:hair,m:new THREE.MeshLambertMaterial({color:0x3a2a30,side:THREE.DoubleSide})}
+  ];
+}
+
+/* ---- PMX 解析（只取静止姿势的网格与材质，不需要骨骼） ---- */
+function parsePMX(buf){
+  const dv=new DataView(buf); let o=0;
+  if(String.fromCharCode(dv.getUint8(0),dv.getUint8(1),dv.getUint8(2))!=='PMX') throw new Error('不是 PMX 文件（PMD 请先用 PMXEditor 另存为 PMX）');
+  o=8; const gn=dv.getUint8(o++); const G=[]; for(let i=0;i<gn;i++) G.push(dv.getUint8(o++));
+  const dec=new TextDecoder(G[0]===0?'utf-16le':'utf-8');
+  const i32=()=>{const v=dv.getInt32(o,true);o+=4;return v};
+  const f32=()=>{const v=dv.getFloat32(o,true);o+=4;return v};
+  const txt=()=>{const l=i32();const s=dec.decode(new Uint8Array(buf,o,l));o+=l;return s};
+  const sidx=s=>{const v=s===1?dv.getInt8(o):s===2?dv.getInt16(o,true):dv.getInt32(o,true);o+=s;return v};
+  const name=txt(); txt(); txt(); txt();
+  const nv=i32(), add=G[1], bi=G[5];
+  const pos=new Float32Array(nv*3), nor=new Float32Array(nv*3), uv=new Float32Array(nv*2);
+  const WS={0:bi,1:2*bi+4,2:4*bi+16,3:2*bi+4+36,4:4*bi+16};
+  for(let i=0;i<nv;i++){
+    pos[i*3]=f32();pos[i*3+1]=f32();pos[i*3+2]=-f32();
+    nor[i*3]=f32();nor[i*3+1]=f32();nor[i*3+2]=-f32();
+    uv[i*2]=f32();uv[i*2+1]=f32();
+    o+=16*add; const w=dv.getUint8(o++); o+=WS[w]+4;
+  }
+  const ni=i32(), vs=G[2], index=new Uint32Array(ni);
+  for(let i=0;i<ni;i++){index[i]=vs===1?dv.getUint8(o):vs===2?dv.getUint16(o,true):dv.getInt32(o,true);o+=vs;}
+  for(let t=0;t<ni;t+=3){const a=index[t+1];index[t+1]=index[t+2];index[t+2]=a;}
+  const nt=i32(), texs=[]; for(let i=0;i<nt;i++) texs.push(txt());
+  const nm=i32(), ti=G[3], mats=[];
+  for(let i=0;i<nm;i++){
+    const mname=txt(); txt();
+    const diffuse=[f32(),f32(),f32(),f32()]; o+=16; const ambient=[f32(),f32(),f32()];
+    const flag=dv.getUint8(o++); o+=20;
+    const tex=sidx(ti); sidx(ti); o+=1;
+    const tf=dv.getUint8(o++); if(tf===0) sidx(ti); else o+=1;
+    txt(); const count=i32();
+    mats.push({name:mname,diffuse,ambient,flag,tex,count});
+  }
+  return {name,pos,nor,uv,index,texs,mats};
+}
+
+const norm=s=>s.normalize('NFC').replace(/\\/g,'/').toLowerCase().replace(/^\.?\//,'');
+function makeFinder(list){
+  const entries=list.map(({f,path})=>[norm(path),f]);
+  return name=>{
+    const n=norm(name); let hit=entries.find(([k])=>k===n||k.endsWith('/'+n));
+    if(!hit){const b=n.split('/').pop(); hit=entries.find(([k])=>k.split('/').pop()===b);}
+    return hit?hit[1]:null;
+  };
+}
+function loadTex(file){
+  const img=new Image(); const t=new THREE.Texture(img);
+  t.flipY=false; t.colorSpace=THREE.SRGBColorSpace; t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=4;
+  const p=new Promise(res=>{img.onload=()=>{t.needsUpdate=true;res(true)};img.onerror=()=>res(false);});
+  img.src=URL.createObjectURL(file);
+  return {t,p};
+}
+
+function pmxParts(p,find){
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(p.pos,3));
+  g.setAttribute('normal',new THREE.BufferAttribute(p.nor,3));
+  g.setAttribute('uv',new THREE.BufferAttribute(p.uv,2));
+  g.setIndex(new THREE.BufferAttribute(p.index,1));
+  const cache=new Map(), waits=[], missing=new Set(), mats=[];
+  const box=new THREE.Box3(), v=new V3();
+  let start=0;
+  for(const m of p.mats){
+    if(m.diffuse[3]>0.01){
+      const d=m.diffuse,a=m.ambient;
+      const mat=new THREE.MeshLambertMaterial({color:new THREE.Color(Math.min(1,d[0]+a[0]*.35),Math.min(1,d[1]+a[1]*.35),Math.min(1,d[2]+a[2]*.35)),side:(m.flag&1)?THREE.DoubleSide:THREE.FrontSide});
+      const tn=p.texs[m.tex];
+      if(tn){
+        if(!cache.has(tn)){
+          const f=find?find(tn):null;
+          if(f&&!/\.(tga|dds)$/i.test(f.name)){const r=loadTex(f);cache.set(tn,r.t);waits.push(r.p);}
+          else{cache.set(tn,null);missing.add(tn);}
+        }
+        const t=cache.get(tn); if(t){mat.map=t;mat.alphaTest=.35;}
+      }
+      if(d[3]<.99){mat.opacity=d[3];mat.alphaTest=Math.max(mat.alphaTest,.3);}
+      g.addGroup(start,m.count,mats.length); mats.push(mat);
+      for(let i=start;i<start+m.count;i++){const k=p.index[i]*3;v.set(p.pos[k],p.pos[k+1],p.pos[k+2]);box.expandByPoint(v);}
+    }
+    start+=m.count;
+  }
+  g.boundingBox=box;
+  return {parts:[{g,m:mats}],waits,missing,texTotal:cache.size};
+}
+
+function gltfParts(root){
+  root.updateMatrixWorld(true);
+  const out=[];
+  const fix=m=>{
+    // 只靠自发光贴图上色（底色为黑）的材质：染色乘在底色上会失效，所以把自发光贴图挪到底色贴图，改成不受光照的材质
+    if(m.emissiveMap&&!m.map&&m.color&&m.color.r+m.color.g+m.color.b<.05){
+      m=new THREE.MeshBasicMaterial({map:m.emissiveMap,color:m.emissive.clone().multiplyScalar(m.emissiveIntensity??1),side:m.side,alphaTest:m.alphaTest,transparent:m.transparent,opacity:m.opacity,name:m.name});
+    }else m=m.clone();
+    if(m.transparent){m.alphaTest=Math.max(m.alphaTest||0,.35);m.transparent=false;m.depthWrite=true;}
+    return m;
+  };
+  root.traverse(o=>{
+    if(!o.isMesh||!o.visible) return;
+    const g=o.geometry.clone();
+    g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); g.morphAttributes={};
+    g.applyMatrix4(o.matrixWorld);
+    out.push({g,m:Array.isArray(o.material)?o.material.map(fix):fix(o.material)});
+  });
+  return out;
+}
+
+function normalize(ps){
+  const box=new THREE.Box3();
+  ps.forEach(p=>{if(!p.g.boundingBox) p.g.computeBoundingBox(); box.union(p.g.boundingBox);});
+  const size=box.getSize(new V3()), c=box.getCenter(new V3()), s=1/(size.y||1);
+  let tris=0;
+  ps.forEach(p=>{p.g.translate(-c.x,-box.min.y,-c.z); p.g.scale(s,s,s); p.g.computeBoundingSphere();
+    tris+=(p.g.index?p.g.index.count:p.g.attributes.position.count)/3;});
+  return {tris:Math.round(tris),width:Math.max(size.x,size.z)*s};
+}
+
+function setSlot(r,ps,name){
+  const sl=slots[r]; disposeParts(sl.parts);
+  sl.parts=ps; sl.name=name; sl.info=ps?normalize(ps):null;
+  $('s'+r).textContent=ps?name:'沿用树身';
+  build(r===0||r===3); if(r===0) renderImpostor();
+}
+
+/* ================= 树的布局 ================= */
+const K=.44;
+let H=4, insts=[], batches=[], y0=0, topY=3, trunkLayers=1;
+function computeLayout(){
+  const N=+$('n').value, fill=$('fill').checked, face=$('face').value, orn=+$('orn').value;
+  const r=rng(7);
+  const dx=clamp(slots[0].info.width*+$('gap').value,.25,1.3), dy=.58, dxT=clamp(slotFor(3).info.width*+$('gap').value,.25,1.3);
+  const trunk=$('trunk').checked, TL=trunkLayers, dyT=.62; y0=trunk?.55+(TL-1)*dyT:0;
+  const Hc=Math.max(2.4,Math.sqrt(N*dx*dy/(Math.PI*K*Math.sqrt(K*K+1)*(fill?2.2:1))));
+  const out=[];
+  if(trunk){
+    const nt=Math.max(4,Math.round(2*Math.PI*.32/(dxT*.42)));
+    for(let l=0;l<TL;l++)for(let i=0;i<nt;i++){const a=(i+(l%2)*.5)/nt*Math.PI*2;out.push({x:.32*Math.cos(a),y:l*dyT,z:.32*Math.sin(a),ry:Math.PI/2-a,s:.9,ph:r()*6.3,role:3});}
+  }
+  let layer=0; topY=y0;
+  for(let y=0;y<=Hc-1;y+=dy,layer++){
+    const R=K*(Hc-y);
+    for(let rad=R,ring=0;ring===0||rad>.15;rad-=.5,ring++){
+      const cnt=rad<.15?1:Math.max(1,Math.round(2*Math.PI*rad/dx));
+      const off=(layer*.5+ring*.3)*2*Math.PI/cnt;
+      for(let i=0;i<cnt;i++){
+        const a=off+i/cnt*Math.PI*2+(r()-.5)*.6/cnt;
+        const isOrn=ring===0&&r()<orn;
+        const rr=cnt===1?0:rad+(isOrn?.12:0);
+        let ry=face==='out'?Math.PI/2-a:face==='rand'?r()*Math.PI*2:0;
+        ry+=(r()-.5)*.35;
+        out.push({x:rr*Math.cos(a),y:y0+y+(r()-.5)*.05,z:rr*Math.sin(a),ry,s:isOrn?.82+r()*.1:.95+r()*.1,ph:r()*6.3,role:isOrn?1:0});
+      }
+      if(!fill) break;
+    }
+    topY=y0+y;
+  }
+  if($('topper').checked){out.push({x:0,y:topY+dy*1.05,z:0,ry:0,s:1.12,ph:0,role:2}); topY+=dy*1.05+.15;}
+  H=topY+1;
+  return out;
+}
+
+const _m=new THREE.Matrix4(),_q=new THREE.Quaternion(),_e=new THREE.Euler(),_p=new V3(),_s=new V3();
+function writeMatrices(t){
+  const sway=$('sway').checked, fix=+$('fix').value*Math.PI/180;
+  for(const b of batches) for(let i=0;i<b.list.length;i++){
+    const o=b.list[i];
+    _e.set(0,o.ry+fix+(sway?Math.sin(t*.7+o.ph)*.1:0),sway?Math.sin(t*1.5+o.ph)*.04:0,'YXZ');
+    _q.setFromEuler(_e);
+    _p.set(o.x,o.y+(sway?Math.max(0,Math.sin(t*2+o.ph))*.02:0),o.z);
+    _s.setScalar(o.s); _m.compose(_p,_q,_s);
+    for(const m of b.meshes) m.setMatrixAt(i,_m);
+  }
+  for(const b of batches) for(const m of b.meshes) m.instanceMatrix.needsUpdate=true;
+}
+const _w=new THREE.Color(1,1,1);
+function roleColors(){const k=+$('tint').value;return [0,1,2,3].map(r=>$('k'+r).checked?new THREE.Color().setStyle($('c'+r).value,THREE.SRGBColorSpace).lerp(_w,1-k):_w.clone());}
+function writeColors(){
+  const C=roleColors();
+  for(const b of batches) for(const m of b.meshes){b.list.forEach((o,i)=>m.setColorAt(i,C[b.role])); m.instanceColor.needsUpdate=true;}
+}
+
+/* ================= 星星、雪 ================= */
+const shape=new THREE.Shape();
+for(let i=0;i<10;i++){const a=Math.PI/2+i*Math.PI/5,r=i%2?.21:.5;i?shape.lineTo(Math.cos(a)*r,Math.sin(a)*r):shape.moveTo(Math.cos(a)*r,Math.sin(a)*r);}
+const starGeo=new THREE.ExtrudeGeometry(shape,{depth:.1,bevelEnabled:true,bevelThickness:.05,bevelSize:.04,bevelSegments:2}); starGeo.center();
+const star=new THREE.Mesh(starGeo,new THREE.MeshBasicMaterial({color:new THREE.Color(1,.82,.4).multiplyScalar(3)}));
+scene.add(star);
+
+const SNOW_N=1600, snowPos=new Float32Array(SNOW_N*3), snowVel=new Float32Array(SNOW_N);
+const snowGeo=new THREE.BufferGeometry(); snowGeo.setAttribute('position',new THREE.BufferAttribute(snowPos,3));
+const snow=new THREE.Points(snowGeo,new THREE.PointsMaterial({size:.06,map:radial([[0,'rgba(255,255,255,1)'],[1,'rgba(255,255,255,0)']]),transparent:true,depthWrite:false}));
+snow.frustumCulled=false; scene.add(snow);
+function seedSnow(){const r=rng(3),B=H*1.4;for(let i=0;i<SNOW_N;i++){snowPos[i*3]=(r()-.5)*2*B;snowPos[i*3+1]=r()*H*1.6;snowPos[i*3+2]=(r()-.5)*2*B;snowVel[i]=.2+r()*.4;}snowGeo.attributes.position.needsUpdate=true;}
+function fall(dt,t){
+  if(!snow.visible) return;
+  for(let i=0;i<SNOW_N;i++){snowPos[i*3+1]-=snowVel[i]*dt;snowPos[i*3]+=Math.sin(t+i)*.06*dt;if(snowPos[i*3+1]<0)snowPos[i*3+1]=H*1.6;}
+  snowGeo.attributes.position.needsUpdate=true;
+}
+
+/* ================= 构建 ================= */
+const clock=new THREE.Clock();
+function build(reframe){
+  batches.forEach(b=>b.meshes.forEach(m=>{scene.remove(m);m.dispose();})); batches=[];
+  insts=computeLayout();
+  for(let r=0;r<4;r++){
+    const list=insts.filter(o=>o.role===r); if(!list.length) continue;
+    const sl=slotFor(r), b={role:r,list,slot:sl,meshes:[]};
+    for(const p of sl.parts){const m=new THREE.InstancedMesh(p.g,p.m,list.length);m.frustumCulled=false;scene.add(m);b.meshes.push(m);}
+    batches.push(b);
+  }
+  writeColors(); writeMatrices(clock.elapsedTime);
+  star.position.set(0,topY+1.25,0); star.scale.setScalar(.6+H*.04); star.visible=$('star').checked;
+  keyTarget.position.set(0,H*.45,0);
+  warm.position.set(0,y0+.35,0);
+  baseGlow.position.set(0,y0+.2,0); baseGlow.scale.setScalar(K*H*2.4);
+  applyHalo(); seedSnow();
+  if(reframe) view('front');
+  const total=batches.reduce((a,b)=>a+b.list.length*b.slot.info.tris,0);
+  const kinds=new Set(batches.map(b=>b.slot)).size;
+  $('stat').textContent=`${insts.length} 个人偶 · ${kinds} 种模型 · 共 ${fmt(total)} 面`+(total>4e7?' · 面数偏高，可能会卡':'');
+}
+const fmt=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(0)+'K':String(n);
+
+let baseDist=10;
+function view(v){
+  const asp=camera.aspect||1, d=H*2.25*(asp<1?1.05/asp:1);
+  const tgt=new V3(0,H*.5,0), pos=new V3(0,H*.56,d);
+  if(v==='top'){pos.set(0,H*2.2,d*.45);}
+  if(v==='low'){pos.set(0,.2,d*.72);tgt.set(0,H*.62,0);}
+  if(v==='close'){tgt.set(0,H*.3,0);pos.set(0,H*.34,K*H*.7+2.2);}
+  controls.target.copy(tgt); camera.position.copy(pos); controls.update();
+  baseDist=pos.distanceTo(tgt);
+}
+
+/* ================= 点阵文字（迷你人偶） ================= */
+const FONT={"A": "ehhvhhh", "B": "uhhuhhu", "C": "ehggghe", "D": "uhhhhhu", "E": "vgguggv", "F": "vgguggg", "G": "ehgnhhf", "H": "hhhvhhh", "I": "e44444e", "J": "72222ic", "K": "hikokih", "L": "ggggggv", "M": "hrllhhh", "N": "hhpljhh", "O": "ehhhhhe", "P": "uhhuggg", "Q": "ehhhlid", "R": "uhhukih", "S": "fgge11u", "T": "v444444", "U": "hhhhhhe", "V": "hhhhha4", "W": "hhhllla", "X": "hha4ahh", "Y": "hha4444", "Z": "v1248gv", "0": "ehjlphe", "1": "4c4444e", "2": "eh1248v", "3": "v2421he", "4": "26aiv22", "5": "vgu11he", "6": "68guhhe", "7": "v124888", "8": "ehhehhe", "9": "ehhf12c", "!": "4444404", ".": "00000cc", ",": "0000c48", "'": "4480000", "-": "000v000", "?": "eh12404", "&": "cik8lid"};
+const rasterCv=document.createElement('canvas'); rasterCv.width=rasterCv.height=14;
+const rctx=rasterCv.getContext('2d',{willReadFrequently:true});
+function glyph(ch){
+  if(ch===' ') return {w:3,h:7,d:[]};
+  const g=FONT[ch.toUpperCase()];
+  if(g){const d=[];for(let r=0;r<7;r++){const v=parseInt(g[r],32);for(let c=0;c<5;c++)if(v>>(4-c)&1)d.push([c,r]);}return {w:5,h:7,d};}
+  const S=14; rctx.clearRect(0,0,S,S); rctx.fillStyle='#fff';
+  rctx.font=`bold ${S}px "PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif`;
+  rctx.textAlign='center'; rctx.textBaseline='middle'; rctx.fillText(ch,S/2,S/2+1);
+  const px=rctx.getImageData(0,0,S,S).data, d=[];
+  for(let y=0;y<S;y++)for(let x=0;x<S;x++)if(px[(y*S+x)*4+3]>120)d.push([x,y]);
+  return {w:S,h:S,d};
+}
+function layoutPage(text){
+  const lines=text.split('\n'); const rows=[]; let y=0,ci=0,w=0,firstWordDone=false;
+  for(const ln of lines){
+    const gl=[...ln].map(glyph); const lh=Math.max(7,...gl.map(g=>g.h));
+    let x=0; const ds=[]; let inFirst=!firstWordDone&&ln.trim().length>0;
+    [...ln].forEach((ch,k)=>{
+      const g=gl[k]; if(ch===' '&&x>0&&inFirst){inFirst=false;}
+      for(const [dx,dy] of g.d) ds.push({x:x+dx,y:y+(lh-g.h)+dy,ci,acc:inFirst});
+      x+=g.w+1; ci++;
+    });
+    if(ln.trim().length) firstWordDone=true;
+    const lw=Math.max(0,x-1); rows.push({ds,lw}); w=Math.max(w,lw); y+=lh+3;
+  }
+  const dots=[]; for(const r of rows){const off=(w-r.lw)/2; for(const d of r.ds){d.x+=off;dots.push(d);}}
+  return {dots,w,h:Math.max(1,y-3),chars:ci};
+}
+let pages=[], cycle=1, cellSize=.1, textCenter=new V3();
+const CHAR_T=.14, POP=.3, HOLD=3, OUT=.6, TEXT_START=4.2;
+function buildPages(){
+  pages=$('text').value.replace(/\r/g,'').split(/\n\s*\n/).map(s=>s.replace(/^\n+|\n+$/g,'')).filter(s=>s.trim()).map(layoutPage);
+  let t=0; for(const p of pages){p.start=t; p.typeEnd=p.chars*CHAR_T+POP; p.dur=p.typeEnd+HOLD+OUT+.3; t+=p.dur;} cycle=Math.max(t,1);
+  const maxDots=Math.max(1,...pages.map(p=>p.dots.length));
+  if(!dotMesh||dotMesh.instanceMatrix.count<maxDots){
+    if(dotMesh){camera.remove(dotMesh);dotMesh.dispose();}
+    dotMesh=new THREE.InstancedMesh(dotGeo,dotMat,maxDots); dotMesh.frustumCulled=false; dotMesh.renderOrder=10; camera.add(dotMesh);
+    for(let i=0;i<maxDots;i++)dotMesh.setColorAt(i,_w);
+  }
+  curPage=-1; layoutView();
+}
+const impRT=new THREE.WebGLRenderTarget(256,256,{samples:4});
+impRT.texture.generateMipmaps=true; impRT.texture.minFilter=THREE.LinearMipmapLinearFilter;
+const dotGeo=new THREE.PlaneGeometry(1,1);
+const dotMat=new THREE.MeshBasicMaterial({map:impRT.texture,transparent:true,depthTest:false,depthWrite:false,toneMapped:false});
+let dotMesh=null, curPage=-1;
+const impScene=new THREE.Scene();
+impScene.add(new THREE.HemisphereLight(0xffffff,0x888888,3.2));
+const impKey=new THREE.DirectionalLight(0xffffff,1.2); impKey.position.set(1,2,3); impScene.add(impKey);
+const impCam=new THREE.OrthographicCamera(-.5,.5,.5,-.5,-10,10);
+function renderImpostor(){
+  impScene.children.filter(c=>c.isMesh).forEach(c=>impScene.remove(c));
+  for(const p of slots[0].parts) impScene.add(new THREE.Mesh(p.g,p.m));
+  const s=Math.max(1,slots[0].info.width)*1.02;
+  impCam.left=-s/2;impCam.right=s/2;impCam.top=.5+s/2;impCam.bottom=.5-s/2;impCam.updateProjectionMatrix();
+  const prevTarget=renderer.getRenderTarget(), prevAlpha=renderer.getClearAlpha(), prevCol=renderer.getClearColor(new THREE.Color());
+  renderer.setRenderTarget(impRT); renderer.setClearColor(0x000000,0); renderer.clear(); renderer.render(impScene,impCam);
+  renderer.setRenderTarget(prevTarget); renderer.setClearColor(prevCol,prevAlpha);
+}
+
+let viewOff=[0,0];
+function layoutView(){
+  const w=fixedSize?fixedSize[0]:innerWidth, h=fixedSize?fixedSize[1]:innerHeight;
+  const textOn=$('textOn').checked&&pages.length;
+  const land=w/h>=1;
+  viewOff=textOn?(land?[.17,0]:[0,-.1]):[0,0];
+  if(viewOff[0]||viewOff[1]) camera.setViewOffset(w,h,viewOff[0]*w,viewOff[1]*h,w,h); else camera.clearViewOffset();
+  if(!textOn) return;
+  const D=10, vh=2*D*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)), vw=vh*camera.aspect;
+  const maxW=Math.max(...pages.map(p=>p.w)), maxH=Math.max(...pages.map(p=>p.h));
+  let sx,sy,rw,rh;
+  if(land){sx=.72;sy=.5;rw=.34;rh=.72;} else {sx=.5;sy=.15;rw=.86;rh=.2;}
+  cellSize=Math.min(rw*vw/maxW,rh*vh/maxH);
+  textCenter.set((-.5+viewOff[0]+sx)*vw,(.5-(sy+viewOff[1]))*vh,-D);
+}
+const ease=x=>{const c=1.7;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2);};
+function updateText(tt){
+  const on=$('textOn').checked&&pages.length&&dotMesh;
+  if(dotMesh) dotMesh.visible=!!on;
+  if(!on) return;
+  if(tt<TEXT_START){dotMesh.count=0;return;}
+  const u=(tt-TEXT_START)%cycle;
+  let pi=pages.findIndex(p=>u>=p.start&&u<p.start+p.dur); if(pi<0) pi=pages.length-1;
+  const p=pages[pi], local=u-p.start;
+  if(pi!==curPage){
+    curPage=pi; const A=new THREE.Color().setStyle($('t0').value,THREE.SRGBColorSpace), B=new THREE.Color().setStyle($('t1').value,THREE.SRGBColorSpace);
+    p.dots.forEach((d,i)=>dotMesh.setColorAt(i,d.acc?A:B)); dotMesh.instanceColor.needsUpdate=true;
+  }
+  dotMesh.count=p.dots.length;
+  const fade=1-clamp((local-p.typeEnd-HOLD)/OUT,0,1), sz=cellSize*1.18;
+  for(let i=0;i<p.dots.length;i++){
+    const d=p.dots[i];
+    const k=clamp((local-d.ci*CHAR_T-(d.y%7)*.012)/POP,0,1);
+    const s=(k>0?ease(k):0)*fade*sz;
+    _p.set(textCenter.x+(d.x-p.w/2+.5)*cellSize,textCenter.y-(d.y-p.h/2+.5)*cellSize,textCenter.z);
+    _s.set(s||1e-5,s||1e-5,1); _m.compose(_p,_q.identity(),_s); dotMesh.setMatrixAt(i,_m);
+  }
+  dotMesh.instanceMatrix.needsUpdate=true;
+}
+
+/* ================= 尺寸 ================= */
+let fixedSize=null;
+function resize(){
+  const [w,h]=fixedSize||[innerWidth,innerHeight];
+  renderer.setSize(w,h,!fixedSize); composer.setSize(w,h);
+  camera.aspect=w/h; camera.updateProjectionMatrix(); layoutView();
+}
+addEventListener('resize',resize);
+
+/* ================= 主循环 ================= */
+let playT0=0, introOn=true, textT=0, textPaused=false;
+const _d=new V3();
+renderer.setAnimationLoop(()=>{
+  const raw=clock.getDelta(), dt=Math.min(raw,.1), t=clock.elapsedTime, tt=t-playT0;
+  if($('sway').checked) writeMatrices(t);
+  fall(dt,t);
+  star.rotation.y=t*.8;
+  controls.update(dt);
+  if(introOn&&tt<4){
+    const k=clamp(tt/4,0,1), e=k*k*(3-2*k);
+    _d.subVectors(camera.position,controls.target).normalize().multiplyScalar(baseDist*(3.4-2.4*e));
+    camera.position.copy(controls.target).add(_d);
+  }
+  _d.subVectors(camera.position,controls.target).normalize();
+  halo.position.set(0,H*.5,0).addScaledVector(_d,-K*H*1.4); halo.scale.setScalar(H*2.6);
+  if(!textPaused) textT+=raw;
+  updateText(textT);
+  composer.render();
+});
+function setTextPaused(p){textPaused=p; $('tpause').textContent=p?'▶ 继续文字':'⏸ 暂停文字'; $('tpause').classList.toggle('on',p);}
+function play(){view('front'); playT0=clock.elapsedTime; introOn=true; curPage=-1; textT=0; setTextPaused(false);}
+controls.addEventListener('start',()=>{introOn=false;});
+
+/* ================= 载入 ================= */
+const loader=new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+const say=s=>{$('status').textContent=s;};
+async function loadList(list,role=0){
+  if(!list.length) return;
+  const pmx=list.find(x=>/\.pmx$/i.test(x.f.name)), glb=list.find(x=>/\.(glb|vrm)$/i.test(x.f.name));
+  if(/\.pmd$/i.test(list[0].f.name)&&!pmx){say('这是 PMD（旧格式），请先用 PMXEditor 打开后另存为 PMX。');return;}
+  const pick=pmx||glb;
+  if(!pick){say('没找到 .pmx / .glb 文件。');return;}
+  say(`正在读取 ${pick.f.name}（${(pick.f.size/1048576).toFixed(1)} MB）…`);
+  await new Promise(r=>setTimeout(r,30));
+  try{
+    const buf=await pick.f.arrayBuffer();
+    if(pmx){
+      const p=parsePMX(buf);
+      const r=pmxParts(p,makeFinder(list));
+      setSlot(role,r.parts,p.name||pick.f.name);
+      const miss=[...r.missing];
+      say(`已载入 ${p.name}。`+(miss.length?`缺 ${miss.length}/${r.texTotal} 张贴图（如 ${miss.slice(0,2).join('、')}），请把整个模型文件夹一起拖进来。`:`贴图 ${r.texTotal} 张，加载中…`));
+      Promise.all(r.waits).then(ok=>{if(role===0)renderImpostor(); if(!miss.length) say(`已载入 ${p.name}，贴图 ${ok.filter(Boolean).length}/${r.texTotal} 张。`);});
+    }else{
+      const cib=window.createImageBitmap; window.createImageBitmap=undefined;
+      try{
+        loader.parse(buf,'',gltf=>{
+          const ext=(gltf.parser&&gltf.parser.json.extensions)||{};
+          const vrm0=!!ext.VRM, vrm1=!!ext.VRMC_vrm;
+          if(vrm0) gltf.scene.rotation.y=Math.PI; // VRM 0.x 模型面朝 -Z，转回正面
+          const ps=gltfParts(gltf.scene);
+          if(!ps.length){say('文件里没有找到网格。');return;}
+          const title=(vrm0&&ext.VRM.meta&&ext.VRM.meta.title)||(vrm1&&ext.VRMC_vrm.meta&&ext.VRMC_vrm.meta.name)||pick.f.name;
+          setSlot(role,ps,title); say(`已载入 ${pick.f.name}`+(vrm0?'（VRM 0.x）':vrm1?'（VRM 1.0）':'')+'。');
+          if(role===0) setTimeout(renderImpostor,800);
+        },err=>say('读取失败：'+(err&&err.message||err)));
+      }finally{window.createImageBitmap=cib;}
+    }
+  }catch(e){say('读取失败：'+e.message);console.error(e);}
+}
+let dragN=0;
+const fromInput=files=>[...files].map(f=>({f,path:f.webkitRelativePath||f.name}));
+document.querySelectorAll('input[type=file][data-role]').forEach(inp=>inp.addEventListener('change',e=>{loadList(fromInput(e.target.files),+inp.dataset.role);inp.value='';}));
+document.querySelectorAll('[data-clear]').forEach(b=>b.addEventListener('click',()=>{const r=+b.dataset.clear;if(r===0){setSlot(0,placeholderParts(),'示例小人');}else setSlot(r,null,'');}));
+document.querySelectorAll('.slot').forEach(el=>{
+  const r=+el.dataset.role;
+  el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('over');});
+  el.addEventListener('dragleave',()=>el.classList.remove('over'));
+  el.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();el.classList.remove('over');dragN=0;$('drop').classList.remove('on');
+    const p=fromDrop(e.dataTransfer);say(`正在读取（${ROLES[r]}）…`);p.then(l=>loadList(l,r)).catch(err=>say('读取失败：'+err.message));});
+});
+async function fromDrop(dt){
+  const ents=[...dt.items].map(i=>i.webkitGetAsEntry&&i.webkitGetAsEntry()).filter(Boolean);
+  if(!ents.length) return fromInput(dt.files);
+  const out=[];
+  async function walk(e,pre){
+    if(e.isFile){const f=await new Promise((res,rej)=>e.file(res,rej));out.push({f,path:pre+e.name});}
+    else if(e.isDirectory){const rd=e.createReader();let b;do{b=await new Promise((res,rej)=>rd.readEntries(res,rej));for(const c of b)await walk(c,pre+e.name+'/');}while(b.length);}
+  }
+  for(const e of ents) await walk(e,'');
+  return out;
+}
+addEventListener('dragenter',e=>{e.preventDefault();dragN++;$('drop').classList.add('on');});
+addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;$('drop').classList.remove('on');}});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();dragN=0;$('drop').classList.remove('on');const p=fromDrop(e.dataTransfer);say('正在读取文件夹…');p.then(l=>loadList(l,0)).catch(err=>say('读取失败：'+err.message));});
+
+/* ================= 控件 ================= */
+let rebuildT;
+const later=(f)=>{clearTimeout(rebuildT);rebuildT=setTimeout(f,160);};
+$('n').addEventListener('input',()=>{$('nOut').textContent='≈'+$('n').value;later(()=>build(true));});
+$('gap').addEventListener('input',()=>{$('gapOut').textContent=(+$('gap').value).toFixed(2);later(()=>build(true));});
+$('orn').addEventListener('input',()=>{$('ornOut').textContent=Math.round($('orn').value*100)+'%';later(()=>build(false));});
+['fill','trunk','topper'].forEach(id=>$(id).addEventListener('change',()=>build(true)));
+$('face').addEventListener('change',()=>build(false));
+['fix','sway'].forEach(id=>$(id).addEventListener('change',()=>writeMatrices(clock.elapsedTime)));
+$('tint').addEventListener('input',()=>{$('tintOut').textContent=Math.round($('tint').value*100)+'%';writeColors();});
+['c0','c1','c2','c3','k0','k1','k2','k3'].forEach(id=>$(id).addEventListener('input',writeColors));
+['t0','t1'].forEach(id=>$(id).addEventListener('input',()=>{curPage=-1;}));
+$('text').addEventListener('input',()=>later(buildPages));
+$('textOn').addEventListener('change',layoutView);
+$('snow').addEventListener('change',e=>{snow.visible=e.target.checked;});
+$('star').addEventListener('change',e=>{star.visible=e.target.checked;});
+$('glow').addEventListener('change',e=>{bloom.enabled=e.target.checked;});
+$('halo').addEventListener('change',applyHalo);
+$('bg').addEventListener('change',()=>{applyBg();applyHalo();});
+$('play').addEventListener('click',play);
+$('tpause').addEventListener('click',()=>setTextPaused(!textPaused));
+$('treplay').addEventListener('click',()=>{textT=TEXT_START; curPage=-1;});
+const setTL=v=>{trunkLayers=clamp(v,1,8); $('tlOut').textContent=trunkLayers; if(!$('trunk').checked) $('trunk').checked=true; build(true);};
+$('tlDec').addEventListener('click',()=>setTL(trunkLayers-1));
+$('tlInc').addEventListener('click',()=>setTL(trunkLayers+1));
+document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{introOn=false;view(b.dataset.view);}));
+const setSpeed=()=>{const s=+$('speed').value;controls.autoRotateSpeed=s;$('spOut').textContent=`一圈 ${Math.round(60/s)} 秒`;};
+$('speed').addEventListener('input',setSpeed);
+$('auto').addEventListener('change',e=>{controls.autoRotate=e.target.checked;});
+$('dur').addEventListener('input',()=>{$('durOut').textContent=$('dur').value+' 秒';});
+
+/* ================= 导出 ================= */
+let lastFile=null;
+function show(blob,isVideo,ext){
+  const url=URL.createObjectURL(blob);
+  $('media').innerHTML='';
+  const el=document.createElement(isVideo?'video':'img');
+  el.src=url; if(isVideo){el.controls=true;el.loop=true;el.autoplay=true;el.muted=true;}
+  $('media').appendChild(el);
+  lastFile={blob,name:`圣诞树-${Date.now()}.${ext}`,url};
+  $('dlNote').textContent='也可以在画面上右键“另存为”。';
+  $('out').classList.add('on');
+}
+$('close').addEventListener('click',()=>$('out').classList.remove('on'));
+$('dl').addEventListener('click',async()=>{
+  if(!lastFile) return;
+  let d=null;
+  try{if(window.claude&&typeof window.claude.use==='function') d=await window.claude.use('downloads');}catch(e){}
+  if(d){
+    try{await d.save({filename:lastFile.name,data:lastFile.blob});$('dlNote').textContent='已保存。';}
+    catch(e){$('dlNote').textContent=e&&e.code==='declined'?'已取消保存。':'这里没法保存（'+(e&&e.code||'unavailable')+'），可以右键画面“另存为”。';}
+  }else{
+    const a=document.createElement('a');a.href=lastFile.url;a.download=lastFile.name;document.body.appendChild(a);a.click();a.remove();
+  }
+});
+function useSize(v){
+  if(v==='cur') fixedSize=null;
+  else{fixedSize=v.split('x').map(Number);renderer.setPixelRatio(1);composer.setPixelRatio(1);}
+  resize(); if(fixedSize) view('front');
+}
+function restoreSize(){fixedSize=null;renderer.setPixelRatio(PR);composer.setPixelRatio(PR);resize();}
+$('shot').addEventListener('click',()=>{
+  useSize($('fmt').value); composer.render();
+  canvas.toBlob(b=>{restoreSize();show(b,false,'png');},'image/png');
+});
+let recording=false;
+$('rec').addEventListener('click',()=>{
+  if(recording) return;
+  if(!window.MediaRecorder||!canvas.captureStream){say('这个浏览器不支持网页录制，请用 Chrome 或 Edge，或者用系统录屏。');return;}
+  const mime=['video/mp4;codecs=avc1.640028','video/mp4','video/webm;codecs=vp9','video/webm'].find(m=>MediaRecorder.isTypeSupported(m));
+  useSize($('fmt').value); play();
+  const mr=new MediaRecorder(canvas.captureStream(60),{mimeType:mime,videoBitsPerSecond:16e6});
+  const chunks=[]; mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+  const secs=+$('dur').value, wasAuto=controls.autoRotate; controls.autoRotate=true;
+  recording=true; $('rec').classList.add('on'); document.body.classList.add('clean');
+  const t0=performance.now();
+  const tick=setInterval(()=>{$('rec').textContent=`录制中… ${Math.max(0,secs-(performance.now()-t0)/1000).toFixed(0)} 秒`;},250);
+  mr.onstop=()=>{
+    clearInterval(tick); recording=false; $('rec').classList.remove('on'); $('rec').textContent='从头录制视频'; document.body.classList.remove('clean');
+    controls.autoRotate=wasAuto; restoreSize();
+    show(new Blob(chunks,{type:mime}),true,mime.includes('mp4')?'mp4':'webm');
+  };
+  mr.start(250); setTimeout(()=>mr.stop(),secs*1000);
+});
+
+/* ================= 启动 ================= */
+setSpeed(); controls.autoRotate=true; applyBg(); resize();
+snow.visible=$('snow').checked; star.visible=$('star').checked;
+slots[0].parts=placeholderParts();slots[0].name='示例小人';slots[0].info=normalize(slots[0].parts);build(true);renderImpostor();
+buildPages(); play();
+window.__tree={loadList,play,view};
+</script>
+</body>
+</html>
